@@ -340,6 +340,10 @@ HttpListener.GetContext() loop
   (プロジェクト側に自動 ON 用のスクリプトを足さない)。明示的に OFF にした Editor は起動しない。
   `AssemblyReloadEvents.beforeAssemblyReload` と `EditorApplication.quitting` で必ず停止
   (domain reload 後に `[InitializeOnLoad]` が再起動する — プロトタイプ実証済)。
+  domain reload (Play に入るときを含む) の直後は、前の domain の listener の port がまだ解放されて
+  いないことがある。Editor は listener を開けなければ `EditorApplication.update` から 2 秒おきに開き直し、
+  60 秒開けなければ諦めてエラーを出す (`BridgeStartRetry`、`BridgeServer.TryStart`)。
+  一度の失敗で止めると、ブリッジが無いまま次の reload まで戻らず、外から Play を止められなくなる。
   PlayMode 遷移 (`playModeStateChanged`) では listener を維持し、provider だけ切り替える。
 - **二重 bind 防止**: Editor 内では Editor bootstrap のみが listener を持つ (§1)。
 - **リリースビルド除外**: Runtime asmdef に `defineConstraints: ["UNITY_EDITOR || DEVELOPMENT_BUILD"]`
