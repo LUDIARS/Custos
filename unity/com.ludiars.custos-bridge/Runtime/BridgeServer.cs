@@ -104,7 +104,18 @@ namespace Ludiars.Custos.Bridge
 
         public void Start()
         {
-            if (_isRunning) return;
+            if (!TryStart(out var error))
+                Debug.LogError($"[CustosBridge] Server start failed: {error}");
+        }
+
+        /// <summary>
+        /// listener を開く。開けなければ false と理由を返し、ログは呼び手に任せる
+        /// (domain reload 直後は前の listener の port がまだ解放されていないことがあり、呼び手がやり直す)。
+        /// </summary>
+        public bool TryStart(out string error)
+        {
+            error = null;
+            if (_isRunning) return true;
             try
             {
                 _listener = new HttpListener();
@@ -119,11 +130,15 @@ namespace Ludiars.Custos.Bridge
                 };
                 _listenerThread.Start();
                 Debug.Log($"[CustosBridge] Server started on port {_config.Port}");
+                return true;
             }
             catch (Exception e)
             {
-                Debug.LogError($"[CustosBridge] Server start failed: {e.Message}");
+                try { _listener?.Close(); } catch { }
+                _listener = null;
                 _isRunning = false;
+                error = e.Message;
+                return false;
             }
         }
 

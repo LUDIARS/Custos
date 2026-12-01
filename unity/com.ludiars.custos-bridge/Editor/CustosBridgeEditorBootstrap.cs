@@ -28,6 +28,8 @@ namespace Ludiars.Custos.Bridge.Editor
         private static VideoEncoding.H264StreamEncoder _h264Encoder;
         private static H264Streamer  _h264;
         private static AudioStreamer _audio;
+        private static BridgeStartRetry _startRetry;
+        private static string _lastStartError;
 
         // ── 静的コンストラクタ ────────────────────────────
 
@@ -115,6 +117,8 @@ namespace Ludiars.Custos.Bridge.Editor
         private static void StartBridge(BridgeConfig cfg)
         {
             if (_server != null && _server.IsRunning) return;
+            // 開き直し待ちの前回分が残っていれば片付けてから組み直す (メニューで OFF→ON したとき)
+            if (_server != null) StopBridge();
 
             if (cfg.RunInBackground)
                 Application.runInBackground = true;
@@ -173,7 +177,13 @@ namespace Ludiars.Custos.Bridge.Editor
             _audio = new AudioStreamer();
             _server.AudioStream = _audio;
             CustosAudioFeed.Bind(_audio);
-            _server.Start();
+            // domain reload 直後は前の listener の port がまだ空いていないことがあるので、開けなければ開き直す (§4.2)
+            _startRetry = new BridgeStartRetry(
+                () => _server != null && _server.TryStart(out _lastStartError),
+                () => _lastStartError,
+                cfg.Port);
+            if (!_server.TryStart(out _lastStartError))
+                _startRetry.Schedule(EditorApplication.timeSinceStartup, _lastStartError);
 
             // quitting で injector も片付ける
             EditorApplication.quitting += () =>
@@ -187,6 +197,8 @@ namespace Ludiars.Custos.Bridge.Editor
 
         private static void StopBridge()
         {
+            _startRetry?.Clear();
+            _startRetry = null;
             _server?.Stop();
             _server = null;
 
@@ -210,6 +222,7 @@ namespace Ludiars.Custos.Bridge.Editor
         {
             MainThreadDispatcher.Pump();
             _audio?.Maintain();
+            _startRetry?.Tick(EditorApplication.timeSinceStartup);
 
             // ストリーム接続中はフレームキャプチャをリクエスト
             // (EditorApplication.update は ~100Hz 程度で呼ばれる)
