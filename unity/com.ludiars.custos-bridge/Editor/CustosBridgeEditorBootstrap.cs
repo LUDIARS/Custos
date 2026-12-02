@@ -6,6 +6,7 @@
 //   - AssemblyReloadEvents.beforeAssemblyReload と EditorApplication.quitting で停止
 //   - PlayMode 遷移 (playModeStateChanged) で listener は維持、provider だけ切替
 //   - Editor 内では Runtime bootstrap (CustosBridgeRuntime) は動かない (二重 bind 防止)
+//   - Asset Import Worker (別プロセスの Editor) では何もしない (本体 Editor の port を奪わない)
 using UnityEngine;
 using UnityEditor;
 using System;
@@ -35,6 +36,12 @@ namespace Ludiars.Custos.Bridge.Editor
 
         static CustosBridgeEditorBootstrap()
         {
+            // Asset Import Worker も Editor の domain を読み込むので [InitializeOnLoad] が走る。
+            // ここで listener を開くと、本体 Editor が domain reload で port を手放した隙に worker が
+            // port を握り、本体は開けなくなる。worker は EditorApplication.update を回さないので、
+            // 外からの要求はすべて "main thread timeout" で返り、Play を止められなくなる (§4.2)。
+            if (AssetDatabase.IsAssetImportWorkerProcess()) return;
+
             // /editor/log と /editor/compile-status はブリッジ停止中の出来事も返すので、常に記録する。
             Control.EditorLogBuffer.Install();
             Control.CompileStatusTracker.Install();

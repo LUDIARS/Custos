@@ -345,6 +345,11 @@ HttpListener.GetContext() loop
   60 秒開けなければ諦めてエラーを出す (`BridgeStartRetry`、`BridgeServer.TryStart`)。
   一度の失敗で止めると、ブリッジが無いまま次の reload まで戻らず、外から Play を止められなくなる。
   PlayMode 遷移 (`playModeStateChanged`) では listener を維持し、provider だけ切り替える。
+  **Asset Import Worker では起動しない** (`AssetDatabase.IsAssetImportWorkerProcess()`)。worker は
+  Editor の domain を読み込むので `[InitializeOnLoad]` が走るが、ここで listener を開くと本体 Editor が
+  reload で port を手放した隙に worker が port を握る。worker は `EditorApplication.update` を回さないため
+  要求はすべて `main thread timeout` で返り、本体は開き直しも諦めるまで失敗し、外から Play を止められない
+  (Editor を落とすまで戻らない)。
 - **二重 bind 防止**: Editor 内では Editor bootstrap のみが listener を持つ (§1)。
 - **リリースビルド除外**: Runtime asmdef に `defineConstraints: ["UNITY_EDITOR || DEVELOPMENT_BUILD"]`
   を設定し、非 development の Player ビルドからコードごと除外する (テスト機能を本番に同梱しない)。
